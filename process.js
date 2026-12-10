@@ -353,7 +353,7 @@ writer.end((error, result) => {
   }
 
   fs.writeFileSync(
-    "vocabulary.ttl",
+    path.join(CONCEPT_DIR,"vocabulary.ttl"),
     result,
     "utf8"
   );
