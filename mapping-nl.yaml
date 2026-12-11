@@ -1,11 +1,18 @@
 prefixes:
   skos: http://www.w3.org/2004/02/skos/core#
+  dct: http://purl.org/dc/terms/
 default_language: nl
 mappings:
   "term": 
     uri: skos:prefLabel
     type: literal
+  "voorkeursterm": 
+    uri: skos:prefLabel
+    type: literal
   "synoniem":
+    uri: skos:altLabel
+    type: literal
+  "alternatieve_termen":
     uri: skos:altLabel
     type: literal
   "gerelateerd":
@@ -17,3 +24,12 @@ mappings:
   "toelichting":
     uri: skos:scopeNote
     type: literal
+  "redactionele opmerking":
+    uri: skos:editorialNote
+    type: literal
+  "voorbeelden":
+    uri: skos:example
+    type: multi-literal
+  "bron":
+    uri: dct:source
+    type: multi-literal

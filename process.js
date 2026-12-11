@@ -8,6 +8,7 @@ const { namedNode, literal, quad } = DataFactory;
 
 const CONCEPT_BASE = "https://example.org/concept/";
 const SKOS = "http://www.w3.org/2004/02/skos/core#";
+const SKOS_PREFLABEL = namedNode(SKOS+"prefLabel");
 const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 
 const CONCEPT_DIR = process.argv[2];
@@ -124,9 +125,12 @@ function addLiteralProperty(subject, predicate, values) {
   }
 }
 
-function parseBody(body) {
+function parseBody(prefLabel, body) {
 
-  const headingPattern = /^#{1,6}\s+(.+?)\s*$/;
+  //console.log(">" + prefLabel);
+
+  const headingPattern1 = /^#{1,6}\s+(.+?)\s*$/;
+  const headingPattern2 = /^\*\*(.+?):\*\*(.*)$/;
 
   const lines = body.split(/\r?\n/);
 
@@ -136,7 +140,10 @@ function parseBody(body) {
 
   for (const line of lines) {
 
-    const match = line.match(headingPattern);
+    var match = line.match(headingPattern1);
+    if (!match) {
+      match = line.match(headingPattern2);
+    }
 
     //
     // New section?
@@ -176,14 +183,28 @@ function parseBody(body) {
         language,
         content: []
       };
+      if (!current.language) {
+        current.language = CONFIG.default_language;
+      }
+      // If header is the prefLabel, consider the following the definition
+      if (prefLabel) {
+        if (current.title.toLowerCase()===prefLabel.toLowerCase()) {
+          current.property="skos:definition";
+          current.title=null;
+        }
+      }
+
+      if (match[2]) {
+        const leftover = match[2].trim();
+        if (leftover) {
+          current.content.push(leftover);
+        }
+      }
 
       continue;
     }
 
     if (current) {
-      if (!current.language) {
-        current.language = CONFIG.default_language;
-      }
       current.content.push(line);
     }
   }
@@ -210,6 +231,7 @@ function parseBody(body) {
     return [
       {
         property: "skos:definition",
+        type: "literal",
         language: CONFIG.default_language,
         content
       }
@@ -221,6 +243,17 @@ function parseBody(body) {
   //
   return sections
     .map(section => {
+
+    if (!section.title) {
+      return {
+        property: section.property,
+        type: "literal",
+        language: section.language,
+        content: section.content
+          .join("\n")
+          .trim()
+      }
+    }
 
     const normalizedTitle =
       section.title
@@ -235,6 +268,7 @@ function parseBody(body) {
 
       return {
         property: (config ? config.uri : null),
+        type: (config ? config.type : null),
         language: section.language,
         content: section.content
           .join("\n")
@@ -265,6 +299,7 @@ for (const filename of fs.readdirSync(CONCEPT_DIR)) {
   const body = parsed.content.trim();
 
   var conceptid = meta.id;
+  var conceptterm = meta.prefLabel;
   if (!conceptid) {
     conceptid = path.parse(filename).name;
   }
@@ -298,10 +333,14 @@ for (const filename of fs.readdirSync(CONCEPT_DIR)) {
       namedNode(
         expandCurie(config.uri)
       );
+    if (predicate.equals(SKOS_PREFLABEL)) {
+      conceptterm = value;
+    }
 
     switch (config.type) {
 
       case "literal":
+      case "multi-literal":
 
         addLiteralProperty(
           concept,
@@ -326,22 +365,50 @@ for (const filename of fs.readdirSync(CONCEPT_DIR)) {
     }
   }
 
-  const bodySections = parseBody(body);
+  const bodySections = parseBody(conceptterm, body);
 
   for (const section of bodySections) {
 
     const predicate =
       namedNode(expandCurie(section.property));
 
-    const object = section.language
-        ? literal(section.content, section.language)
-        : literal(section.content);
+    switch (section.type) {
+      case "literal":
+      case "resource":
 
-    writer.addQuad(
-        concept,
-        predicate,
-        object
-    );
+        const object = section.language
+            ? literal(section.content, section.language)
+            : literal(section.content);
+
+        writer.addQuad(
+            concept,
+            predicate,
+            object
+        );
+
+        break;
+      
+      case "multi-literal": {
+
+        const lines = section.content.split(/\r?\n/);
+        for (const line of lines) {
+          const content = line.trim();
+          if (content) {
+            const object = section.language
+                ? literal(content, section.language)
+                : literal(content);
+
+            writer.addQuad(
+                concept,
+                predicate,
+                object
+            );
+          }
+        }
+
+      }
+    }
+
   }
 
 }
